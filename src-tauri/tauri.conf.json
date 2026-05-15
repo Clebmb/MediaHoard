@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "MediaHoard Beta Preview",
+  "version": "0.1.0",
+  "identifier": "com.mediahoard.desktop",
+  "build": {
+    "beforeDevCommand": "npm run desktop:before-dev",
+    "devUrl": "http://127.0.0.1:3000",
+    "frontendDist": "../src-tauri-shell"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "plugins": {
+    "deep-link": {
+      "desktop": {
+        "schemes": ["goblin"]
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/mediahoard.ico"
+    ],
+    "resources": [
+      "resources/**/*",
+      "lib/**/*",
+      "icons/*.ico"
+    ]
+  }
+}

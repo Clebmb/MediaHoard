@@ -1,0 +1,37 @@
+[package]
+name = "mediahoard-desktop"
+version = "0.1.0"
+description = "MediaHoard desktop shell"
+authors = ["MediaHoard"]
+edition = "2021"
+
+[lib]
+name = "mediahoard_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.5.6", features = [] }
+
+[dependencies]
+indexmap = { version = "2", features = ["serde"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2.10.3", features = ["image-ico"] }
+tauri-plugin-deep-link = "2.4.3"
+url = "2"
+walkdir = "2"
+libloading = "0.8"
+
+[target."cfg(any(target_os = \"macos\", windows, target_os = \"linux\"))".dependencies]
+rfd = "0.15"
+tauri-plugin-single-instance = { version = "2.4.1", features = ["deep-link"] }
+tauri-plugin-libmpv = { path = "../vendor/tauri-plugin-libmpv" }
+
+[target."cfg(windows)".dependencies]
+windows = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_Storage_EnhancedStorage",
+  "Win32_System_Com_StructuredStorage",
+  "Win32_System_Variant",
+  "Win32_UI_Shell_PropertiesSystem"
+] }

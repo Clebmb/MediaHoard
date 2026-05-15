@@ -1,0 +1,16 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "libmpv-desktop",
+  "description": "Desktop-only libmpv access for Goblin Player windows",
+  "platforms": ["windows", "macOS", "linux"],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:3000/*",
+      "http://localhost:3000/*",
+      "http://127.0.0.1:43210/*",
+      "http://localhost:43210/*"
+    ]
+  },
+  "windows": ["goblin-player", "player-*"],
+  "permissions": ["libmpv:default"]
+}

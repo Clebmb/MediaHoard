@@ -1,0 +1,88 @@
+# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+
+# dependencies
+/node_modules
+/.pnp
+.pnp.*
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/versions
+
+# testing
+/coverage
+/test-results/
+/playwright-report/
+
+# next.js
+/.next/
+/out/
+
+# production
+/build
+
+# misc
+.DS_Store
+*.pem
+
+# debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+*.log
+*.out.log
+*.err.log
+.tmp-*.log
+.tmp-*.out.log
+.tmp-*.err.log
+.cargo-tauri.*.log
+.tauri-dev.*.log
+.next-dev.*.log
+
+# env files (can opt-in for committing if needed)
+.env*
+
+# vercel
+.vercel
+
+# typescript
+*.tsbuildinfo
+next-env.d.ts
+
+# tauri desktop build outputs
+/src-tauri/target/
+/src-tauri/resources/*
+!/src-tauri/resources/mpv/
+!/src-tauri/resources/mpv/mpv.conf
+!/src-tauri/resources/mpv/input.conf
+!/src-tauri/resources/mpv/scripts/
+!/src-tauri/resources/mpv/scripts/goblin-player.lua
+/src-tauri/lib/temp/
+/src-tauri/icons/*
+!/src-tauri/icons/mediahoard.ico
+!/src-tauri/icons/goblinicon.ico
+
+# tauri android/generated build outputs
+/src-tauri/gen/android/.gradle/
+/src-tauri/gen/android/build/
+/src-tauri/gen/android/app/build/
+/src-tauri/gen/android/app/src/main/assets/
+/src-tauri/gen/android/app/src/main/jniLibs/
+/src-tauri/gen/android/local.properties
+/src-tauri/gen/android/.kotlin/
+/src-tauri/gen/android/**/.cxx/
+/src-tauri/gen/android/**/.externalNativeBuild/
+
+# generated Tauri Android plugin support files
+/vendor/tauri-plugin-libmpv/android/.tauri/
+/vendor/**/.cargo-ok
+/vendor/**/.cargo_vcs_info.json
+/vendor/**/*.orig
+
+# generated Tauri schemas for editor validation
+/src-tauri/gen/schemas/
+
+# local/generated icon variant used by Tauri Android builds
+/src-tauri/icons/icon.png

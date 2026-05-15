@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MediaHoard Desktop</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: "Segoe UI", sans-serif;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(circle at top, rgba(255,255,255,0.14), transparent 30%),
+          linear-gradient(180deg, #111 0%, #050505 100%);
+        color: rgba(255,255,255,0.88);
+      }
+      .card {
+        width: min(560px, calc(100vw - 48px));
+        padding: 28px 30px;
+        border-radius: 24px;
+        border: 1px solid rgba(255,255,255,0.08);
+        background: rgba(255,255,255,0.04);
+        backdrop-filter: blur(18px);
+        box-shadow: 0 24px 80px rgba(0,0,0,0.38);
+      }
+      h1 {
+        margin: 0 0 10px;
+        font-size: 28px;
+      }
+      p {
+        margin: 0;
+        line-height: 1.5;
+        color: rgba(255,255,255,0.7);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>Launching MediaHoard Desktop</h1>
+      <p>The bundled local app server is starting. This fallback page should only be visible for a moment.</p>
+    </div>
+  </body>
+</html>

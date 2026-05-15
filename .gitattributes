@@ -1,0 +1,2 @@
+src-tauri/lib/mpv.exe filter=lfs diff=lfs merge=lfs -text
+src-tauri/lib/libmpv-2.dll filter=lfs diff=lfs merge=lfs -text
