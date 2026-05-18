@@ -139,6 +139,9 @@
     background-color: var(--theme-background) !important;
     color: var(--theme-text) !important;
   }
+  body.mediahoard-startup-scroll-locked {
+    overflow: hidden;
+  }
   html[data-player-surface="goblin"],
   body[data-player-surface="goblin"] {
     background: transparent !important;

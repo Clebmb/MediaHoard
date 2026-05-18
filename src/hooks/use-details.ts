@@ -70,7 +70,7 @@ export interface Subtitle {
 class PriorityFetchQueue {
     private queue: { priority: number, task: () => Promise<unknown>, resolve: (v: unknown) => void, reject: (e: unknown) => void }[] = [];
     private activeCount = 0;
-    private maxConcurrency = 3;
+    private maxConcurrency = 8;
 
     async add<T>(task: () => Promise<T>, priority: number = 0): Promise<T> {
         return new Promise<T>((resolve, reject) => {
@@ -104,6 +104,7 @@ class PriorityFetchQueue {
 }
 
 const fetchQueue = new PriorityFetchQueue();
+const metaCache = new Map<string, Promise<MetaDetail | null>>();
 
 const matchesAddonResource = (
     addon: Addon,
@@ -139,6 +140,11 @@ const matchesAddonResource = (
 };
 
 export const fetchStremioMeta = async (addons: Addon[], type: string, id: string): Promise<MetaDetail | null> => {
+    const cacheKey = `${type}:${id}:${addons.map((addon) => addon.manifestUrl).filter(Boolean).join("|")}`;
+    const cached = metaCache.get(cacheKey);
+    if (cached) return cached;
+
+    const fetchMeta = async () => {
     const metaAddons = addons.filter((addon) =>
         addon.manifestUrl && matchesAddonResource(addon, "meta", type, id)
     );
@@ -165,6 +171,11 @@ export const fetchStremioMeta = async (addons: Addon[], type: string, id: string
         if (meta) return meta;
     }
     return null;
+    };
+
+    const pending = fetchMeta();
+    metaCache.set(cacheKey, pending);
+    return pending;
 };
 
 export const fetchStremioStreams = async (addons: Addon[], type: string, id: string): Promise<Stream[]> => {

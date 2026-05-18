@@ -42,15 +42,12 @@ export function AppStartupGate({ children, header }: AppStartupGateProps) {
     const [phase, setPhase] = useState<StartupPhase>("loading");
     const [setupData, setSetupData] = useState({ name: "", color: "#39E079", icon: "" });
     const [isIconPickerOpen, setIsIconPickerOpen] = useState(false);
+    const [createdInitialProfileId, setCreatedInitialProfileId] = useState<string | null>(null);
+    const [isCreatingProfile, setIsCreatingProfile] = useState(false);
 
     useEffect(() => {
         const frame = window.requestAnimationFrame(() => {
-            const nextDesktopShell = isDesktopShell();
-            setDesktopShell(nextDesktopShell);
-
-            if (nextDesktopShell) {
-                setPhase("ready");
-            }
+            setDesktopShell(isDesktopShell());
         });
 
         return () => {
@@ -59,11 +56,28 @@ export function AppStartupGate({ children, header }: AppStartupGateProps) {
     }, []);
 
     useEffect(() => {
-        if (desktopShell || !profilesLoaded) {
+        if (!profilesLoaded) {
             return;
         }
 
         let cancelled = false;
+        const setPhaseIfActive = (nextPhase: StartupPhase) => {
+            window.queueMicrotask(() => {
+                if (!cancelled) {
+                    setPhase(nextPhase);
+                }
+            });
+        };
+
+        if ((!activeProfile || profiles.length === 0) && !createdInitialProfileId) {
+            setPhaseIfActive("profile");
+            return;
+        }
+
+        if (desktopShell) {
+            setPhaseIfActive("ready");
+            return;
+        }
 
         void getAppStorageItem(webFirstRunOnboardingStorageKey)
             .then((value) => {
@@ -71,11 +85,6 @@ export function AppStartupGate({ children, header }: AppStartupGateProps) {
 
                 if (value !== "1") {
                     setPhase("onboarding");
-                    return;
-                }
-
-                if (!activeProfile || profiles.length === 0) {
-                    setPhase("profile");
                     return;
                 }
 
@@ -89,18 +98,20 @@ export function AppStartupGate({ children, header }: AppStartupGateProps) {
         return () => {
             cancelled = true;
         };
-    }, [activeProfile, desktopShell, profiles.length, profilesLoaded]);
+    }, [activeProfile, createdInitialProfileId, desktopShell, profiles.length, profilesLoaded]);
 
     useEffect(() => {
+        document.body.classList.toggle("mediahoard-startup-scroll-locked", phase !== "ready");
+
         if (phase === "ready") {
+            if (document.body.style.overflow === "hidden") {
+                document.body.style.overflow = "";
+            }
             return;
         }
 
-        const previousOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden";
-
         return () => {
-            document.body.style.overflow = previousOverflow;
+            document.body.classList.remove("mediahoard-startup-scroll-locked");
         };
     }, [phase]);
 
@@ -109,9 +120,16 @@ export function AppStartupGate({ children, header }: AppStartupGateProps) {
         setPhase("profile");
     };
 
-    const createInitialProfile = () => {
-        createProfile(setupData.name.trim() || "New Profile", setupData.icon || undefined, setupData.color);
-        setPhase("ready");
+    const createInitialProfile = async () => {
+        if (isCreatingProfile) return;
+        setIsCreatingProfile(true);
+        try {
+            const profile = await createProfile(setupData.name.trim() || "New Profile", setupData.icon || undefined, setupData.color);
+            setCreatedInitialProfileId(profile.id);
+            setPhase("ready");
+        } finally {
+            setIsCreatingProfile(false);
+        }
     };
 
     if (pathname === "/player") {
@@ -239,11 +257,20 @@ export function AppStartupGate({ children, header }: AppStartupGateProps) {
                                     <button
                                         type="button"
                                         onClick={() => setIsIconPickerOpen(true)}
-                                        className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"
+                                        className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center gap-2 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all"
                                     >
                                         <span className="material-symbols-outlined text-white text-3xl">photo_camera</span>
+                                        <span className="text-[10px] font-black uppercase tracking-[0.18em] text-white">Change</span>
                                     </button>
                                 </div>
+
+                                <button
+                                    type="button"
+                                    onClick={() => setIsIconPickerOpen(true)}
+                                    className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-white hover:bg-white/15"
+                                >
+                                    Pick Photo/Icon
+                                </button>
 
                                 <div className="flex flex-wrap justify-center gap-4">
                                     {starterColors.map((color) => (
@@ -274,7 +301,8 @@ export function AppStartupGate({ children, header }: AppStartupGateProps) {
 
                             <button
                                 type="button"
-                                onClick={createInitialProfile}
+                                onClick={() => void createInitialProfile()}
+                                disabled={isCreatingProfile}
                                 className="w-full py-4 bg-white text-black font-black rounded-2xl shadow-lg transition-all uppercase tracking-widest text-xs active:scale-95"
                                 style={{
                                     backgroundColor: "#ffffff",
@@ -282,7 +310,7 @@ export function AppStartupGate({ children, header }: AppStartupGateProps) {
                                     fontFamily: theme.menuFont,
                                 }}
                             >
-                                Create Profile
+                                {isCreatingProfile ? "Creating..." : "Create Profile"}
                             </button>
                         </div>
                     </AppGateFrame>

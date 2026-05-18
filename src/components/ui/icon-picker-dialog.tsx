@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 
 const Icon = ({ name, className = "", style = {} }: { name: string; className?: string; style?: React.CSSProperties }) => (
@@ -33,12 +34,17 @@ export function IconPickerDialog({
     presets = []
 }: IconPickerDialogProps) {
     const [url, setUrl] = useState(initialUrl);
+    const [isMounted, setIsMounted] = useState(false);
 
     useEffect(() => {
         if (isOpen) setUrl(initialUrl || "");
     }, [isOpen, initialUrl]);
 
-    if (!isOpen) return null;
+    useEffect(() => {
+        setIsMounted(true);
+    }, []);
+
+    if (!isOpen || !isMounted) return null;
 
     const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -52,8 +58,8 @@ export function IconPickerDialog({
         }
     };
 
-    return (
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-4 bg-black/60 backdrop-blur-2xl animate-in fade-in duration-300">
+    return createPortal(
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-2xl animate-in fade-in duration-300 pointer-events-auto">
             <motion.div 
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
@@ -148,6 +154,7 @@ export function IconPickerDialog({
                     Close
                 </button>
             </motion.div>
-        </div>
+        </div>,
+        document.body
     );
 }

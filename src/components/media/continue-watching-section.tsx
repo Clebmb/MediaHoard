@@ -32,6 +32,9 @@ const actionLabelForEntry = (entry: PlaybackProgressEntry) =>
   entry.playbackUrl ? "Resume" : "Continue";
 
 const scrollContainerByWheel = (container: HTMLDivElement, event: WheelEvent<HTMLDivElement>) => {
+  const isIntentionalHorizontalScroll = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+  if (!isIntentionalHorizontalScroll) return;
+
   const horizontalDelta = event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)
     ? event.deltaY
     : event.deltaX;

@@ -14,6 +14,8 @@
     "desktop:prepare": "node scripts/desktop/prepare-runtime.mjs",
     "desktop:build": "npm run build && npm run desktop:prepare && set CARGO_BUILD_JOBS=1&& tauri build",
     "desktop:check": "cargo check -j 1 --manifest-path src-tauri/Cargo.toml",
+    "android:build": "tauri android build --apk --split-per-abi --ci",
+    "android:build:universal": "tauri android build --apk --ci",
     "player:build-installer": "npm run desktop:build",
     "goblin-player:build-installer": "npm run desktop:build",
     "bundle:build": "npm run desktop:build"

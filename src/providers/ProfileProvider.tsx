@@ -15,9 +15,9 @@ interface ProfileContextType {
   profiles: Profile[];
   activeProfile: Profile | null;
   isLoaded: boolean;
-  createProfile: (name: string, icon?: string, color?: string) => Profile;
-  switchProfile: (id: string) => void;
-  deleteProfile: (id: string) => void;
+  createProfile: (name: string, icon?: string, color?: string) => Promise<Profile>;
+  switchProfile: (id: string) => Promise<void>;
+  deleteProfile: (id: string) => Promise<void>;
   updateProfile: (id: string, updates: Partial<Profile>) => void;
   getStorageKey: (key: string) => string;
 }
@@ -33,22 +33,32 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     let isCancelled = false;
 
     const loadProfiles = async () => {
-      const [savedProfiles, savedActiveId] = await Promise.all([
-        getAppStorageItem("mediahoard_profiles_list"),
-        getAppStorageItem("mediahoard_active_profile_id"),
-      ]);
+      try {
+        const [savedProfiles, savedActiveId] = await Promise.all([
+          getAppStorageItem("mediahoard_profiles_list"),
+          getAppStorageItem("mediahoard_active_profile_id"),
+        ]);
 
-      if (isCancelled) return;
+        if (isCancelled) return;
 
-      if (savedProfiles) {
-        setProfiles(JSON.parse(savedProfiles));
+        const parsed = savedProfiles ? JSON.parse(savedProfiles) as unknown : [];
+        const parsedProfiles = Array.isArray(parsed) ? parsed as Profile[] : [];
+        setProfiles(parsedProfiles);
+
+        const savedActiveProfile = parsedProfiles.find((profile) => profile.id === savedActiveId);
+        if (savedActiveProfile) {
+          setActiveProfileId(savedActiveProfile.id);
+        } else if (parsedProfiles.length > 0) {
+          setActiveProfileId(parsedProfiles[0].id);
+          void setAppStorageItem("mediahoard_active_profile_id", parsedProfiles[0].id);
+        }
+      } catch (error) {
+        console.error("Failed to load profiles", error);
+      } finally {
+        if (!isCancelled) {
+          setIsLoaded(true);
+        }
       }
-
-      if (savedActiveId) {
-        setActiveProfileId(savedActiveId);
-      }
-
-      setIsLoaded(true);
     };
 
     void loadProfiles();
@@ -63,7 +73,7 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
     return `p_${activeProfileId}_${key}`;
   }, [activeProfileId]);
 
-  const createProfile = (name: string, icon?: string, color?: string) => {
+  const createProfile = async (name: string, icon?: string, color?: string) => {
     const newProfile: Profile = {
       id: crypto.randomUUID(),
       name,
@@ -74,35 +84,45 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
 
     const updated = [...profiles, newProfile];
     setProfiles(updated);
-    void setAppStorageItem("mediahoard_profiles_list", JSON.stringify(updated));
+    await setAppStorageItem("mediahoard_profiles_list", JSON.stringify(updated));
 
     if (!activeProfileId) {
       setActiveProfileId(newProfile.id);
-      void setAppStorageItem("mediahoard_active_profile_id", newProfile.id);
+      await setAppStorageItem("mediahoard_active_profile_id", newProfile.id);
     }
 
     return newProfile;
   };
 
-  const switchProfile = (id: string) => {
+  const switchProfile = async (id: string) => {
     setActiveProfileId(id);
-    void setAppStorageItem("mediahoard_active_profile_id", id);
+    await setAppStorageItem("mediahoard_active_profile_id", id);
     // Reload to reset all providers and hooks with new storage keys
     window.location.reload();
   };
 
-  const deleteProfile = (id: string) => {
+  const deleteProfile = async (id: string) => {
     const updated = profiles.filter((p) => p.id !== id);
     setProfiles(updated);
-    void setAppStorageItem("mediahoard_profiles_list", JSON.stringify(updated));
+    await setAppStorageItem("mediahoard_profiles_list", JSON.stringify(updated));
+
+    await Promise.all([
+      "mediahoard-theme",
+      "mediahoard_addons",
+      "mediahoard_lists",
+      "mediahoard_list_orders",
+      "mediahoard_continue_watching",
+      "mediahoard_tmdb_settings",
+      "mediahoard_playback_progress",
+    ].map((key) => removeAppStorageItem(`p_${id}_${key}`)));
 
     if (activeProfileId === id) {
       const nextActive = updated.length > 0 ? updated[0].id : null;
       setActiveProfileId(nextActive);
       if (nextActive) {
-        void setAppStorageItem("mediahoard_active_profile_id", nextActive);
+        await setAppStorageItem("mediahoard_active_profile_id", nextActive);
       } else {
-        void removeAppStorageItem("mediahoard_active_profile_id");
+        await removeAppStorageItem("mediahoard_active_profile_id");
       }
       window.location.reload();
     }

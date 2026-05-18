@@ -3,25 +3,156 @@
 import { useState } from "react";
 import { useMediaHoard } from "@/providers/MediaHoardProvider";
 import { ListPreference } from "@/providers/MediaHoardProvider";
+import { useAddons } from "@/hooks/use-addons";
+import { createMDBListVirtualManifestUrl, createTraktVirtualManifestUrl, parseCatalogUrl, parseMDBListUrl, parseTraktListUrl } from "@/lib/list-url";
 import { Reorder } from "framer-motion";
 
 const TABS = ["Home", "Browse", "Movies", "TV"] as const;
 type TabType = typeof TABS[number];
 
+const titleFromSlug = (slug: string) => {
+  return slug
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ") || slug;
+};
+
 export default function ListsPage() {
   const { continueWatching, preferences, saveContinueWatching, savePreferences, isLoaded, setListOrder, getOrderedPreferences } = useMediaHoard();
+  const { installedAddons, installAddon, setAddons } = useAddons();
   const [activeTab, setActiveTab] = useState<TabType>("Home");
   const [listUrl, setListUrl] = useState("");
+  const [addUrlStatus, setAddUrlStatus] = useState<{ type: "error" | "success"; message: string } | null>(null);
+  const [isAddingUrl, setIsAddingUrl] = useState(false);
   
   // Local state for names to prevent immediate reset when clearing input
   const [editingNames, setEditingNames] = useState<Record<string, string>>({});
 
-  const handleAddUrl = (e: React.FormEvent) => {
+  const handleAddUrl = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!listUrl) return;
-    console.log("Adding list from URL:", listUrl);
-    setListUrl("");
-    alert("Adding lists via URL will be implemented in the Addon engine.");
+    const nextUrl = listUrl.trim();
+    if (!nextUrl || isAddingUrl) return;
+
+    setIsAddingUrl(true);
+    setAddUrlStatus(null);
+
+    try {
+      const mdblistUrl = parseMDBListUrl(nextUrl);
+      const traktListUrl = parseTraktListUrl(nextUrl);
+      const virtualList = mdblistUrl
+        ? {
+            source: "MDBList",
+            manifestUrl: createMDBListVirtualManifestUrl(mdblistUrl),
+            addonId: `mediahoard.mdblist.${mdblistUrl.username}.${mdblistUrl.slug}`,
+            username: mdblistUrl.username,
+            slug: mdblistUrl.slug,
+          }
+        : traktListUrl
+          ? {
+              source: "Trakt",
+              manifestUrl: createTraktVirtualManifestUrl(traktListUrl),
+              addonId: `mediahoard.trakt.${traktListUrl.username}.${traktListUrl.slug}`,
+              username: traktListUrl.username,
+              slug: traktListUrl.slug,
+            }
+          : null;
+
+      if (virtualList) {
+        const listName = titleFromSlug(virtualList.slug);
+        const existingAddonIndex = installedAddons.findIndex((addon) => addon.id === virtualList.addonId);
+        const virtualAddon = {
+          id: virtualList.addonId,
+          name: `${virtualList.source} - ${listName}`,
+          description: `Public ${virtualList.source} import from ${virtualList.username}/${virtualList.slug}.`,
+          version: "1.0.0",
+          author: virtualList.username,
+          isInstalled: true,
+          type: "stremio" as const,
+          manifestUrl: virtualList.manifestUrl,
+          catalogs: [
+            { id: "list", type: "movie", name: listName },
+            { id: "list", type: "series", name: listName },
+          ],
+          resources: ["catalog"],
+          types: ["movie", "series"],
+        };
+        const nextAddons = existingAddonIndex >= 0
+          ? installedAddons.map((addon, index) => index === existingAddonIndex ? virtualAddon : addon)
+          : [...installedAddons, virtualAddon];
+        setAddons(nextAddons);
+
+        const tabKey = activeTab.toLowerCase() as keyof ListPreference["pages"];
+        const nextPreferences = { ...preferences };
+        virtualAddon.catalogs.forEach((catalog) => {
+          const listId = `${virtualList.addonId}_${catalog.type}_${catalog.id}`;
+          nextPreferences[listId] = {
+            id: listId,
+            addonId: virtualList.addonId,
+            catalogId: catalog.id,
+            catalogType: catalog.type,
+            originalName: `${virtualAddon.name} - ${catalog.type === "movie" ? "Movies" : "Series"}`,
+            customNames: preferences[listId]?.customNames || {},
+            pages: {
+              home: preferences[listId]?.pages?.home ?? false,
+              browse: preferences[listId]?.pages?.browse ?? false,
+              movies: preferences[listId]?.pages?.movies ?? false,
+              tv: preferences[listId]?.pages?.tv ?? false,
+              [tabKey]: true,
+            },
+          };
+        });
+        savePreferences(nextPreferences);
+        setListUrl("");
+        setAddUrlStatus({ type: "success", message: `${virtualList.source} URL added to this page.` });
+        return;
+      }
+
+      const catalogUrl = parseCatalogUrl(nextUrl);
+      const result = await installAddon(catalogUrl?.manifestUrl || nextUrl);
+
+      if (!result.success || !result.addon) {
+        throw new Error(result.error || "Could not add list URL");
+      }
+
+      if (catalogUrl) {
+        const catalog = result.addon.catalogs?.find((item) => item.type === catalogUrl.type && item.id === catalogUrl.id);
+        const listId = `${result.addon.id}_${catalogUrl.type}_${catalogUrl.id}`;
+        const tabKey = activeTab.toLowerCase() as keyof ListPreference["pages"];
+        const nextPreferences: Record<string, ListPreference> = {
+          ...preferences,
+          [listId]: {
+            id: listId,
+            addonId: result.addon.id,
+            catalogId: catalogUrl.id,
+            catalogType: catalogUrl.type,
+            originalName: `${result.addon.name} - ${catalog?.name || catalogUrl.id}`,
+            customNames: preferences[listId]?.customNames || {},
+            pages: {
+              home: preferences[listId]?.pages?.home ?? false,
+              browse: preferences[listId]?.pages?.browse ?? false,
+              movies: preferences[listId]?.pages?.movies ?? false,
+              tv: preferences[listId]?.pages?.tv ?? false,
+              [tabKey]: true,
+            },
+          },
+        };
+        savePreferences(nextPreferences);
+      }
+
+      setListUrl("");
+      setAddUrlStatus({
+        type: "success",
+        message: catalogUrl ? "List added to this page." : "List addon added. Its catalogs will appear shortly.",
+      });
+    } catch (error) {
+      setAddUrlStatus({
+        type: "error",
+        message: error instanceof Error ? error.message : "Could not add list URL",
+      });
+    } finally {
+      setIsAddingUrl(false);
+    }
   };
 
   const toggleListVisibility = (listId: string, tab: TabType, visible: boolean) => {
@@ -158,14 +289,21 @@ export default function ListsPage() {
                 />
                 <button 
                   type="submit"
-                  disabled={!listUrl}
+                  disabled={!listUrl.trim() || isAddingUrl}
                   className="w-full bg-surface-container-high hover:bg-surface-bright text-white disabled:opacity-50 disabled:hover:bg-surface-container-high px-4 py-2.5 rounded-xl text-sm font-semibold transition-all border border-white/5 flex items-center justify-center gap-2"
                 >
-                  <span className="material-symbols-outlined text-[18px]">add_link</span>
-                  Add List
+                  <span className={`material-symbols-outlined text-[18px] ${isAddingUrl ? "animate-spin" : ""}`}>
+                    {isAddingUrl ? "progress_activity" : "add_link"}
+                  </span>
+                  {isAddingUrl ? "Adding..." : "Add List"}
                 </button>
               </form>
-              <p className="mt-4 text-[10px] text-white/20 leading-tight">Supports MDBList, Trakt, Letterboxd, SIMKL</p>
+              {addUrlStatus && (
+                <p className={`mt-3 text-[11px] leading-snug ${addUrlStatus.type === "error" ? "text-error" : "text-primary"}`}>
+                  {addUrlStatus.message}
+                </p>
+              )}
+              <p className="mt-4 text-[10px] text-white/20 leading-tight">Supports public MDBList URLs and Stremio-compatible list/addon URLs for Trakt, Letterboxd, SIMKL, and more.</p>
             </div>
           </div>
         </aside>

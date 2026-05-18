@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import { Addon, AddonCatalog } from "@/components/addons/addon-card";
 import { useProfiles } from "@/providers/ProfileProvider";
 import { getAppStorageItem, setAppStorageItem } from "@/lib/app-storage";
+import { normalizeListUrl, toManifestCandidates } from "@/lib/list-url";
 
 interface AddonManifest {
   id?: string;
@@ -19,23 +20,9 @@ interface AddonManifest {
   idPrefixes?: string[];
 }
 
-const normalizeAddonUrl = (url: string) => {
-  let formattedUrl = url.trim();
+const addonsChangedEventName = "mediahoard:addons-changed";
 
-  if (formattedUrl.startsWith("stremio://")) {
-    formattedUrl = formattedUrl.replace("stremio://", "https://");
-  }
-
-  if (formattedUrl.startsWith("nuvio://")) {
-    formattedUrl = formattedUrl.replace("nuvio://", "https://");
-  }
-
-  if (!formattedUrl.endsWith("/manifest.json") && !formattedUrl.endsWith("manifest.json")) {
-    formattedUrl = formattedUrl.replace(/\/$/, "") + "/manifest.json";
-  }
-
-  return formattedUrl;
-};
+type AddonsChangedEvent = CustomEvent<{ storageKey: string; addons: Addon[] }>;
 
 const inferAddonType = (originalUrl: string, formattedUrl: string, manifest: AddonManifest): Addon["type"] => {
   const source = `${originalUrl} ${formattedUrl} ${manifest.id || ""} ${manifest.name || ""}`.toLowerCase();
@@ -46,16 +33,18 @@ export function useAddons() {
   const [installedAddons, setInstalledAddons] = useState<Addon[]>([]);
   const { getStorageKey, isLoaded: profilesLoaded } = useProfiles();
   const [isLoaded, setIsLoaded] = useState(false);
+  const storageKey = getStorageKey("mediahoard_addons");
 
   // Load from localStorage on mount
   useEffect(() => {
     if (!profilesLoaded) return;
 
     let isCancelled = false;
+    setIsLoaded(false);
 
     const loadInstalledAddons = async () => {
       try {
-        const stored = await getAppStorageItem(getStorageKey("mediahoard_addons"));
+        const stored = await getAppStorageItem(storageKey);
         const parsedAddons = stored ? JSON.parse(stored) : [];
         await Promise.resolve();
 
@@ -76,27 +65,62 @@ export function useAddons() {
     return () => {
       isCancelled = true;
     };
-  }, [profilesLoaded, getStorageKey]);
+  }, [profilesLoaded, storageKey]);
+
+  useEffect(() => {
+    if (!profilesLoaded) return;
+
+    const handleAddonsChanged = (event: Event) => {
+      const { addons, storageKey: changedStorageKey } = (event as AddonsChangedEvent).detail;
+      if (changedStorageKey === storageKey) {
+        setInstalledAddons(addons);
+      }
+    };
+
+    window.addEventListener(addonsChangedEventName, handleAddonsChanged);
+    return () => window.removeEventListener(addonsChangedEventName, handleAddonsChanged);
+  }, [profilesLoaded, storageKey]);
 
   // Save to localStorage whenever installedAddons changes
   useEffect(() => {
     if (isLoaded && profilesLoaded) {
-      void setAppStorageItem(getStorageKey("mediahoard_addons"), JSON.stringify(installedAddons));
+      void setAppStorageItem(storageKey, JSON.stringify(installedAddons));
     }
-  }, [installedAddons, isLoaded, profilesLoaded, getStorageKey]);
+  }, [installedAddons, isLoaded, profilesLoaded, storageKey]);
+
+  const updateInstalledAddons = (nextAddons: Addon[]) => {
+    setInstalledAddons(nextAddons);
+    void setAppStorageItem(storageKey, JSON.stringify(nextAddons));
+    window.dispatchEvent(new CustomEvent(addonsChangedEventName, {
+      detail: { storageKey, addons: nextAddons },
+    }));
+  };
 
   const installAddon = async (url: string) => {
-    const formattedUrl = normalizeAddonUrl(url);
+    const manifestCandidates = toManifestCandidates(url);
+    let lastError = "Failed to fetch manifest";
 
     try {
-      const res = await fetch(`/api/addon/manifest?url=${encodeURIComponent(formattedUrl)}`);
-      
-      if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.error || "Failed to fetch manifest");
+      let formattedUrl = normalizeListUrl(url);
+      let manifest: AddonManifest | null = null;
+
+      for (const candidate of manifestCandidates) {
+        const res = await fetch(`/api/addon/manifest?url=${encodeURIComponent(candidate)}`);
+
+        if (!res.ok) {
+          const errorData = await res.json().catch(() => null) as { error?: string; details?: string } | null;
+          lastError = errorData?.error || errorData?.details || "Failed to fetch manifest";
+          continue;
+        }
+
+        manifest = await res.json() as AddonManifest;
+        formattedUrl = candidate;
+        break;
       }
 
-      const manifest = await res.json() as AddonManifest;
+      if (!manifest) {
+        throw new Error(lastError);
+      }
 
       if (!manifest.id || !manifest.name || !manifest.version) {
         throw new Error("Invalid Stremio/Nuvio-compatible manifest format");
@@ -119,16 +143,16 @@ export function useAddons() {
         idPrefixes: manifest.idPrefixes || [],
       };
 
-      setInstalledAddons((prev) => {
-        const existingIndex = prev.findIndex((a) => a.id === newAddon.id);
-        if (existingIndex >= 0) {
-          // Update the existing addon to get any new fields (like catalogs)
-          const updated = [...prev];
-          updated[existingIndex] = newAddon;
-          return updated;
-        }
-        return [...prev, newAddon];
-      });
+      const existingIndex = installedAddons.findIndex((a) => a.id === newAddon.id);
+      const nextAddons = existingIndex >= 0
+        ? installedAddons.map((addon, index) => index === existingIndex ? newAddon : addon)
+        : [...installedAddons, newAddon];
+
+      setInstalledAddons(nextAddons);
+      await setAppStorageItem(storageKey, JSON.stringify(nextAddons));
+      window.dispatchEvent(new CustomEvent(addonsChangedEventName, {
+        detail: { storageKey, addons: nextAddons },
+      }));
 
       return { success: true, addon: newAddon };
     } catch (error: unknown) {
@@ -138,7 +162,7 @@ export function useAddons() {
   };
 
   const uninstallAddon = (id: string) => {
-    setInstalledAddons((prev) => prev.filter((a) => a.id !== id));
+    updateInstalledAddons(installedAddons.filter((a) => a.id !== id));
   };
 
   return {
@@ -146,6 +170,6 @@ export function useAddons() {
     isLoaded,
     installAddon,
     uninstallAddon,
-    setAddons: setInstalledAddons,
+    setAddons: updateInstalledAddons,
   };
 }

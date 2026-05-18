@@ -120,6 +120,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [theme, setTheme] = useState<ThemeSettings>(defaultTheme);
   const [savedThemes, setSavedThemes] = useState<SavedTheme[]>([]);
   const [isMounted, setIsMounted] = useState(false);
+  const activeProfileId = activeProfile?.id || null;
 
   // Load global saved themes
   useEffect(() => {
@@ -141,7 +142,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   // Load per-profile theme
   useEffect(() => {
-    if (!activeProfile) return;
+    setIsMounted(false);
+    if (!activeProfileId) {
+      setTheme(defaultTheme);
+      applyTheme(defaultTheme);
+      return;
+    }
+
     let isCancelled = false;
 
     const loadThemeState = async () => {
@@ -153,12 +160,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       if (savedTheme) {
         try {
           // Merge with defaultTheme to prevent errors from missing properties in older saved themes
-          setTheme({ ...defaultTheme, ...JSON.parse(savedTheme) });
+          const loadedTheme = { ...defaultTheme, ...JSON.parse(savedTheme) };
+          setTheme(loadedTheme);
+          applyTheme(loadedTheme);
         } catch (e) {
           console.error("Failed to load theme", e);
+          setTheme(defaultTheme);
+          applyTheme(defaultTheme);
         }
       } else {
         setTheme(defaultTheme);
+        applyTheme(defaultTheme);
       }
 
       setIsMounted(true);
@@ -169,15 +181,15 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     return () => {
       isCancelled = true;
     };
-  }, [activeProfile, getStorageKey]);
+  }, [activeProfileId, getStorageKey]);
 
   // Save per-profile theme
   useEffect(() => {
-    if (!isMounted || !activeProfile) return;
+    if (!isMounted || !activeProfileId) return;
     const key = getStorageKey("mediahoard-theme");
     void setAppStorageItem(key, JSON.stringify(theme));
     applyTheme(theme);
-  }, [theme, isMounted, activeProfile, getStorageKey]);
+  }, [theme, isMounted, activeProfileId, getStorageKey]);
 
   const applyTheme = (t: ThemeSettings) => {
     const root = document.documentElement;

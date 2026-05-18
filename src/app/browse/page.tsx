@@ -3,6 +3,8 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useMediaHoard } from "@/providers/MediaHoardProvider";
 import { MediaItem, MediaCard } from "@/components/media/media-card";
+import { useAddons } from "@/hooks/use-addons";
+import { enrichCatalogItemsWithMetadata } from "@/lib/catalog-metadata";
 import Loading from "@/app/loading";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -18,6 +20,7 @@ const TMDB_GENRES: Record<number, string> = {
 
 export default function BrowsePage() {
   const { getVisibleLists, isLoaded } = useMediaHoard();
+  const { installedAddons, isLoaded: addonsLoaded } = useAddons();
   
   // Get catalogs visible for browse page
   const allCatalogs = useMemo(() => {
@@ -101,13 +104,22 @@ export default function BrowsePage() {
       setSkip(currentSkip);
       setHasMore(fetchedItems.length >= 20);
 
+      if (addonsLoaded && fetchedItems.length > 0) {
+        void enrichCatalogItemsWithMetadata(fetchedItems, installedAddons, selectedCatalog.type).then((enrichedItems) => {
+          setItems((currentItems) => {
+            const byId = new Map(enrichedItems.map((item) => [`${item.type}:${item.id}`, item]));
+            return currentItems.map((item) => byId.get(`${item.type}:${item.id}`) || item);
+          });
+        });
+      }
+
     } catch (err: any) {
       setError(err.message || "Failed to load catalog");
     } finally {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [selectedCatalog, hasMore, items.length]);
+  }, [selectedCatalog, hasMore, items.length, addonsLoaded, installedAddons]);
 
   useEffect(() => {
     if (isLoaded && allCatalogs.length > 0) {

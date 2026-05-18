@@ -162,7 +162,7 @@ export function Header() {
     };
   }, [pathname]);
 
-  const handleCreateOrUpdate = () => {
+  const handleCreateOrUpdate = async () => {
     if (editingProfile) {
       updateProfile(editingProfile.id, {
         name: setupData.name || "My Profile",
@@ -170,7 +170,7 @@ export function Header() {
         color: setupData.color
       });
     } else {
-      createProfile(setupData.name || "New Profile", setupData.icon, setupData.color);
+      await createProfile(setupData.name || "New Profile", setupData.icon, setupData.color);
     }
     setIsSetupOpen(false);
     setEditingProfile(null);
@@ -421,7 +421,7 @@ export function Header() {
                   <div className="space-y-1 mb-3 max-h-60 overflow-y-auto custom-scrollbar">
                     {profiles.map(p => (
                       <div key={p.id} className="flex items-center gap-2 group px-1">
-                        <DropdownMenuItem onClick={() => { switchProfile(p.id); playMenuClick(); }} className={`flex-1 flex items-center gap-3 p-2 rounded-xl cursor-pointer transition-all ${activeProfile?.id === p.id ? 'bg-white/10' : 'hover:bg-white/5'}`}>
+                        <DropdownMenuItem onClick={() => { void switchProfile(p.id); setIsProfileOpen(false); playMenuClick(); }} className={`flex-1 flex items-center gap-3 p-2 rounded-xl cursor-pointer transition-all ${activeProfile?.id === p.id ? 'bg-white/10' : 'hover:bg-white/5'}`}>
                           <div className="w-8 h-8 rounded-lg overflow-hidden shrink-0 flex items-center justify-center" style={{ backgroundColor: p.color || '#39E079' }}>
                             {p.icon ? (p.icon.includes('://') || p.icon.startsWith('data:') ? <img src={p.icon} alt="" className="w-full h-full object-cover" /> : <span className="material-symbols-outlined text-[18px] text-white/90">{p.icon}</span>) : <span className="material-symbols-outlined text-[18px] text-white/90">person</span>}
                           </div>
@@ -558,6 +558,8 @@ export function Header() {
         handleCreateOrUpdate={handleCreateOrUpdate}
         editingProfile={editingProfile} deleteProfile={deleteProfile}
         isIconPickerOpen={isIconPickerOpen} setIsIconPickerOpen={setIsIconPickerOpen}
+        setEditingProfile={setEditingProfile}
+        setIsProfileOpen={setIsProfileOpen}
       />
       <ThemeEditor 
         isOpen={isThemeEditorOpen} 
@@ -590,15 +592,26 @@ type ProfileModalsProps = {
   setSetupData: Dispatch<SetStateAction<SetupData>>;
   handleCreateOrUpdate: () => void;
   editingProfile: Profile | null;
-  deleteProfile: (id: string) => void;
+  setEditingProfile: Dispatch<SetStateAction<Profile | null>>;
+  setIsProfileOpen: Dispatch<SetStateAction<boolean>>;
+  deleteProfile: (id: string) => Promise<void>;
   isIconPickerOpen: boolean;
   setIsIconPickerOpen: Dispatch<SetStateAction<boolean>>;
 };
 
 const Icon = ({ name, className = "", style = {} }: IconProps) => <span className={`material-symbols-outlined ${className}`} style={style}>{name}</span>;
 
-function ProfileModals({ isSetupOpen, setIsSetupOpen, setupData, setSetupData, handleCreateOrUpdate, editingProfile, deleteProfile, isIconPickerOpen, setIsIconPickerOpen }: ProfileModalsProps) {
+function ProfileModals({ isSetupOpen, setIsSetupOpen, setupData, setSetupData, handleCreateOrUpdate, editingProfile, setEditingProfile, setIsProfileOpen, deleteProfile, isIconPickerOpen, setIsIconPickerOpen }: ProfileModalsProps) {
   const { theme } = useTheme();
+  const handleDeleteProfile = async () => {
+    if (!editingProfile || !confirm("Delete profile?")) return;
+    setIsIconPickerOpen(false);
+    setIsProfileOpen(false);
+    setIsSetupOpen(false);
+    setEditingProfile(null);
+    await deleteProfile(editingProfile.id);
+  };
+
   return (
     <>
       <AnimatePresence>
@@ -622,8 +635,14 @@ function ProfileModals({ isSetupOpen, setIsSetupOpen, setupData, setSetupData, h
               <div className="flex flex-col items-center gap-8">
                 <div className="w-32 h-32 rounded-[2.5rem] border-4 border-white/10 flex items-center justify-center overflow-hidden bg-white/5 relative group shadow-2xl" style={{ backgroundColor: setupData.color }}>
                   {setupData.icon ? (setupData.icon.includes('://') || setupData.icon.startsWith('data:') ? <img src={setupData.icon} alt="" className="w-full h-full object-cover" /> : <Icon name={setupData.icon} className="!text-[64px] text-white" />) : <Icon name="person" className="!text-[64px] text-white/90" />}
-                  <button onClick={() => setIsIconPickerOpen(true)} className="absolute inset-0 bg-black/60 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-all"><Icon name="photo_camera" className="text-white !text-3xl" /></button>
+                  <button type="button" onClick={() => setIsIconPickerOpen(true)} className="absolute inset-0 bg-black/60 flex flex-col items-center justify-center gap-2 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-all">
+                    <Icon name="photo_camera" className="text-white !text-3xl" />
+                    <span className="text-[10px] font-black uppercase tracking-[0.18em] text-white">Change</span>
+                  </button>
                 </div>
+                <button type="button" onClick={() => setIsIconPickerOpen(true)} className="rounded-full border border-white/15 bg-white/10 px-4 py-2 text-xs font-black uppercase tracking-[0.18em] text-white hover:bg-white/15">
+                  Pick Photo/Icon
+                </button>
                 <div className="flex flex-wrap justify-center gap-4">
                   {['#39E079', '#E03939', '#397EE0', '#E0A339', '#9C39E0', '#39E0DC', '#FFFFFF'].map(c => (
                     <button key={c} onClick={() => setSetupData((prev) => ({ ...prev, color: c }))} className={`w-8 h-8 rounded-full border-2 transition-all hover:scale-125 ${setupData.color === c ? 'border-white scale-125 ring-4 ring-white/20 shadow-lg' : 'border-transparent opacity-60 hover:opacity-100'}`} style={{ backgroundColor: c }} />
@@ -635,7 +654,7 @@ function ProfileModals({ isSetupOpen, setIsSetupOpen, setupData, setSetupData, h
                 <input type="text" value={setupData.name} onChange={(e) => setSetupData((prev) => ({ ...prev, name: e.target.value }))} placeholder="Enter name..." className="w-full bg-white/5 border border-white/10 rounded-2xl px-6 py-4 focus:border-white/30 focus:bg-white/10 outline-none transition-all text-xl font-bold shadow-inner" autoFocus />
               </div>
               <div className="flex gap-4 pt-4">
-                {editingProfile && <button onClick={() => confirm("Delete profile?") && deleteProfile(editingProfile.id) && setIsSetupOpen(false)} className="p-4 bg-red-500/10 text-red-400 hover:bg-red-500/20 rounded-2xl transition-all border border-red-500/10"><Icon name="delete" className="!text-[24px]" /></button>}
+                {editingProfile && <button onClick={() => void handleDeleteProfile()} className="p-4 bg-red-500/10 text-red-400 hover:bg-red-500/20 rounded-2xl transition-all border border-red-500/10"><Icon name="delete" className="!text-[24px]" /></button>}
                 <button onClick={() => setIsSetupOpen(false)} className="flex-1 py-4 font-bold rounded-2xl bg-white/5 text-white/60 hover:text-white transition-all uppercase tracking-widest text-xs">Cancel</button>
                 <button onClick={handleCreateOrUpdate} className="flex-[2] py-4 bg-white text-black font-black rounded-2xl shadow-lg transition-all uppercase tracking-widest text-xs active:scale-95">{editingProfile ? 'Save Changes' : 'Create Profile'}</button>
               </div>

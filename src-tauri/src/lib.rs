@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     env,
     fs,
+    fs::OpenOptions,
     net::TcpStream,
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -18,12 +19,17 @@ use url::Url;
 use walkdir::WalkDir;
 
 #[cfg(windows)]
+use std::os::windows::process::CommandExt;
+
+#[cfg(windows)]
 const MEDIAHOARD_APP_USER_MODEL_ID: &str = "com.mediahoard.desktop";
 #[cfg(windows)]
 const GOBLIN_PLAYER_APP_USER_MODEL_ID: &str = "com.mediahoard.goblin-player";
 
 const DESKTOP_SERVER_PORT: u16 = 43210;
 const DESKTOP_SERVER_HOST: &str = "127.0.0.1";
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x08000000;
 
 type DesktopResult<T> = Result<T, String>;
 
@@ -428,15 +434,34 @@ fn start_local_server(app: &tauri::AppHandle) -> DesktopResult<()> {
         return Err(format!("Bundled server entry missing at {}", server_entry.display()));
     }
 
+    let log_dir = app
+        .path()
+        .app_log_dir()
+        .unwrap_or_else(|_| env::temp_dir().join("MediaHoard Beta Preview").join("logs"));
+    let _ = fs::create_dir_all(&log_dir);
+    let stdout_log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_dir.join("desktop-server.out.log"))
+        .map_err(|error| format!("Failed to open desktop server stdout log: {error}"))?;
+    let stderr_log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(log_dir.join("desktop-server.err.log"))
+        .map_err(|error| format!("Failed to open desktop server stderr log: {error}"))?;
+
     let mut command = Command::new(node_runtime);
     command
-        .arg(server_entry)
+        .arg("server.js")
         .current_dir(server_root)
         .env("PORT", DESKTOP_SERVER_PORT.to_string())
         .env("HOSTNAME", DESKTOP_SERVER_HOST)
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stdout(Stdio::from(stdout_log))
+        .stderr(Stdio::from(stderr_log));
+
+    #[cfg(windows)]
+    command.creation_flags(CREATE_NO_WINDOW);
 
     let child = command.spawn().map_err(|error| format!("Failed to start bundled app server: {error}"))?;
     *state.child.lock().map_err(|_| String::from("Desktop server lock poisoned"))? = Some(child);
@@ -1346,13 +1371,15 @@ pub fn run() {
             bootstrap_native_player
         ])
         .setup(|app| {
-            #[cfg(not(debug_assertions))]
-            start_local_server(app.handle()).map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
-
-            prepend_native_library_search_paths(app.handle())
-                .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
-            build_main_window(app.handle()).map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+            {
+                #[cfg(not(debug_assertions))]
+                start_local_server(app.handle()).map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+
+                prepend_native_library_search_paths(app.handle())
+                    .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+                build_main_window(app.handle()).map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

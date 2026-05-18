@@ -11,6 +11,7 @@ import { removeAppStorageItem } from "@/lib/app-storage";
 import { usePlaybackPreferences } from "@/hooks/use-playback-preferences";
 import { goblinPlayerDownloadUrl, goblinPlayerIconUrl } from "@/lib/playback-preferences-schema";
 import { isDesktopShell } from "@/lib/desktop-player";
+import { useProfiles } from "@/providers/ProfileProvider";
 
 // Stable components defined outside the main page component to prevent re-mounting on every render
 const SettingSection = ({ title, icon, children }: { title: string; icon: string; children: React.ReactNode }) => (
@@ -90,6 +91,7 @@ type SupabaseStatus = {
 
 export default function SettingsPage() {
   const { theme, updateTheme, resetTheme } = useTheme();
+  const { getStorageKey } = useProfiles();
   const { tmdbSettings, saveTmdbSettings } = useLibrary();
   const { preferences, savePreferences, updatePlatformPreferences } = usePlaybackPreferences();
   const [showSaved, setShowSaved] = useState(false);
@@ -173,7 +175,7 @@ export default function SettingsPage() {
 
   const clearCache = () => {
     if (confirm("Are you sure you want to clear the local cache? This will not delete your library, but may remove cached posters and temporary data.")) {
-        void removeAppStorageItem("mediahoard-theme").finally(() => {
+        void removeAppStorageItem(getStorageKey("mediahoard-theme")).finally(() => {
           window.location.reload();
         });
     }

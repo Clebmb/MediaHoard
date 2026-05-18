@@ -9,8 +9,11 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".tmp-installed-mediahoard/**",
     "out/**",
     "build/**",
+    "src-tauri/resources/server/**",
+    "src-tauri/target/**",
     "next-env.d.ts",
   ]),
 ]);

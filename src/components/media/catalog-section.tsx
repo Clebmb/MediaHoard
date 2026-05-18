@@ -2,6 +2,8 @@ import React, { useEffect, useState, useRef, useCallback } from "react";
 import { MediaItem, MediaCard } from "./media-card";
 import { MediaRowScrollStyles } from "./media-row-scroll-styles";
 import { motion, AnimatePresence } from "framer-motion";
+import { useAddons } from "@/hooks/use-addons";
+import { enrichCatalogItemsWithMetadata } from "@/lib/catalog-metadata";
 
 interface CatalogSectionProps {
   title: string;
@@ -14,6 +16,9 @@ interface CatalogSectionProps {
 const catalogCache = new Map<string, { items: MediaItem[], skip: number, hasMore: boolean }>();
 
 const scrollContainerByWheel = (container: HTMLDivElement, event: React.WheelEvent<HTMLDivElement>) => {
+  const isIntentionalHorizontalScroll = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+  if (!isIntentionalHorizontalScroll) return;
+
   const horizontalDelta = event.shiftKey && Math.abs(event.deltaY) > Math.abs(event.deltaX)
     ? event.deltaY
     : event.deltaX;
@@ -33,6 +38,7 @@ const scrollRowWithWheel = (event: React.WheelEvent<HTMLDivElement>) => {
 };
 
 export function CatalogSection({ title, manifestUrl, type, id }: CatalogSectionProps) {
+  const { installedAddons, isLoaded: addonsLoaded } = useAddons();
   const cacheKey = `${manifestUrl}-${type}-${id}`;
   const cached = catalogCache.get(cacheKey);
 
@@ -73,21 +79,32 @@ export function CatalogSection({ title, manifestUrl, type, id }: CatalogSectionP
       // Update cache
       catalogCache.set(cacheKey, { items: newItems, skip: currentSkip, hasMore: newHasMore });
 
+      if (addonsLoaded && fetchedItems.length > 0) {
+        void enrichCatalogItemsWithMetadata(fetchedItems, installedAddons, type).then((enrichedItems) => {
+          setItems((currentItems) => {
+            const byId = new Map(enrichedItems.map((item) => [`${item.type}:${item.id}`, item]));
+            const nextItems = currentItems.map((item) => byId.get(`${item.type}:${item.id}`) || item);
+            catalogCache.set(cacheKey, { items: nextItems, skip: currentSkip, hasMore: newHasMore });
+            return nextItems;
+          });
+        });
+      }
+
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to load catalog");
     } finally {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [manifestUrl, type, id, items, skip, hasMore, cacheKey]);
+  }, [manifestUrl, type, id, items, skip, hasMore, cacheKey, addonsLoaded, installedAddons]);
 
   useEffect(() => {
-    if (!cached) {
+    if (!cached && addonsLoaded) {
       queueMicrotask(() => {
         void fetchCatalog(true);
       });
     }
-  }, [fetchCatalog, cached]);
+  }, [fetchCatalog, cached, addonsLoaded]);
 
   // Sentinel for infinite scroll
   const lastItemRef = useCallback((node: HTMLDivElement | null) => {

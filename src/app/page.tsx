@@ -8,7 +8,7 @@ import Loading from "@/app/loading";
 import { motion, AnimatePresence } from "framer-motion";
 
 export default function Home() {
-  const { continueWatching, getVisibleLists, isLoaded } = useMediaHoard();
+  const { continueWatching, getVisibleLists, hasCatalogAddons, hasListPreferences, isLoaded } = useMediaHoard();
   const allCatalogs = getVisibleLists("home");
   
   const [visibleCount, setVisibleCount] = useState(4);
@@ -29,6 +29,20 @@ export default function Home() {
   if (!isLoaded) return <Loading />;
 
   const visibleCatalogs = allCatalogs.slice(0, visibleCount);
+  const hasAvailableLists = hasCatalogAddons || hasListPreferences;
+  const emptyState = hasAvailableLists
+    ? {
+        title: "No lists available for Home",
+        description: "Install an addon with catalogs or manage your lists to see content here.",
+        href: "/lists",
+        action: "Manage Lists",
+      }
+    : {
+        title: "No Addons Installed",
+        description: "Install an addon with catalogs, such as AIOMetadata.",
+        href: "/addons",
+        action: "Manage Addons",
+      };
 
   return (
     <main className="flex-1 flex flex-col relative w-full pt-32 pb-16">
@@ -40,10 +54,10 @@ export default function Home() {
           {allCatalogs.length === 0 && (
             <div className="mx-6 flex flex-col items-center justify-center rounded-3xl border border-white/5 bg-surface-container-lowest/50 p-12 text-center">
               <span className="material-symbols-outlined mb-4 text-6xl text-white/10">extension</span>
-              <h3 className="text-headline-md text-white/80 mb-2">No lists available for Home</h3>
-              <p className="text-body-md text-white/40 mb-6">Install an addon with catalogs or manage your lists to see content here.</p>
-              <a href="/lists" className="px-6 py-3 rounded-full bg-white text-black font-bold hover:bg-white/90 transition-all">
-                Manage Lists
+              <h3 className="text-headline-md text-white/80 mb-2">{emptyState.title}</h3>
+              <p className="text-body-md text-white/40 mb-6">{emptyState.description}</p>
+              <a href={emptyState.href} className="px-6 py-3 rounded-full bg-white text-black font-bold hover:bg-white/90 transition-all">
+                {emptyState.action}
               </a>
             </div>
           )}

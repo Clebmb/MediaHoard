@@ -36,6 +36,8 @@ export interface ContinueWatchingPreferences {
 
 interface MediaHoardContextType {
   preferences: Record<string, ListPreference>;
+  hasCatalogAddons: boolean;
+  hasListPreferences: boolean;
   savePreferences: (newPrefs: Record<string, ListPreference>) => void;
   getVisibleLists: (page: "home" | "browse" | "movies" | "tv") => Array<{
     id: string;
@@ -64,6 +66,8 @@ export function MediaHoardProvider({ children }: { children: React.ReactNode }) 
     pages: { home: true, movies: true, tv: true },
   });
   const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const hasCatalogAddons = installedAddons.some((addon) => (addon.catalogs?.length ?? 0) > 0);
+  const hasListPreferences = Object.keys(preferences).length > 0;
 
   // Load from local storage
   useEffect(() => {
@@ -213,6 +217,8 @@ export function MediaHoardProvider({ children }: { children: React.ReactNode }) 
   return (
     <MediaHoardContext.Provider value={{
       preferences,
+      hasCatalogAddons,
+      hasListPreferences,
       savePreferences,
       getVisibleLists,
       getOrderedPreferences,
